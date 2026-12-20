@@ -1,33 +1,12 @@
 import json
-from typing import NamedTuple
 
 import requests
 
 from . import config as config_mod
+from .responses import LLMError, Reply, add_usage, content_text as _content_text
+from .sse import parse_stream
 
-
-class LLMError(Exception):
-    pass
-
-
-class Reply(NamedTuple):
-    text: str
-    reasoning: str = ""
-    tool_calls: tuple = ()
-    events: tuple = ()
-    usage: dict = {}
-
-
-def add_usage(total, usage):
-    """Merge one response's usage dict into an accumulated total; numeric fields only."""
-    merged = dict(total or {})
-    if not isinstance(usage, dict):
-        return merged
-    for key, value in usage.items():
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            continue
-        merged[key] = merged.get(key, 0) + value
-    return merged
+__all__ = ["LLMError", "Reply", "add_usage", "chat", "chat_stream"]
 
 
 def chat(*, base_url, api_key, model, messages, tools=None, timeout=120):
@@ -102,85 +81,15 @@ def chat_stream(*, base_url, api_key, model, messages, tools=None, timeout=120, 
             message = data["choices"][0]["message"]
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise LLMError(
-            config_mod.redact(f"unexpected response from {url}: {exc}", (api_key,))
-        ) from exc
+                config_mod.redact(f"unexpected response from {url}: {exc}", (api_key,))
+            ) from exc
         return Reply(
             text=_content_text(message.get("content")),
             reasoning=_reasoning_text(message),
             tool_calls=_tool_calls(message),
             usage=_usage(data),
         )
-    content_parts = []
-    reasoning_parts = []
-    calls = {}
-    id_aliases = {}
-    fresh_key = -1
-    usage = {}
-    for line in response.iter_lines(decode_unicode=True):
-        if not line or not line.startswith("data:"):
-            continue
-        data = line[5:].strip()
-        if data == "[DONE]":
-            break
-        try:
-            chunk = json.loads(data)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(chunk, dict):
-            usage = add_usage(usage, chunk.get("usage"))
-        try:
-            delta = chunk["choices"][0]["delta"]
-        except (KeyError, IndexError, TypeError):
-            continue
-        content = delta.get("content")
-        if isinstance(content, str) and content:
-            content_parts.append(content)
-            if on_delta is not None:
-                on_delta("content", content)
-        elif isinstance(content, list):
-            text = _content_text(content)
-            if text:
-                content_parts.append(text)
-                if on_delta is not None:
-                    on_delta("content", text)
-        reasoning = delta.get("reasoning") or delta.get("reasoning_content") or delta.get("thinking")
-        if isinstance(reasoning, str) and reasoning:
-            reasoning_parts.append(reasoning)
-            if on_delta is not None:
-                on_delta("reasoning", reasoning)
-        for call in delta.get("tool_calls") or []:
-            if not isinstance(call, dict):
-                continue
-            call_id = call.get("id")
-            index = call.get("index")
-            if call_id and index is not None:
-                id_aliases[call_id] = ("index", index)
-                if ("id", call_id) in calls and ("index", index) not in calls:
-                    calls[("index", index)] = calls.pop(("id", call_id))
-            if index is not None:
-                key = ("index", index)
-            elif call_id:
-                key = id_aliases.get(call_id, ("id", call_id))
-            else:
-                key = ("fresh", fresh_key)
-                fresh_key -= 1
-            entry = calls.setdefault(
-                key,
-                {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
-            )
-            if call.get("id"):
-                entry["id"] = call["id"]
-            function = call.get("function") or {}
-            if function.get("name"):
-                entry["function"]["name"] = function["name"]
-            if function.get("arguments"):
-                entry["function"]["arguments"] += function["arguments"]
-    return Reply(
-        text="".join(content_parts),
-        reasoning="".join(reasoning_parts),
-        tool_calls=tuple(calls.values()),
-        usage=usage,
-    )
+    return parse_stream(response.iter_lines(decode_unicode=True), on_delta=on_delta)
 
 
 def _usage(payload):
@@ -216,19 +125,3 @@ def _reasoning_text(message):
         message.get("reasoning") or message.get("reasoning_content") or message.get("thinking") or ""
     )
     return reasoning if isinstance(reasoning, str) else ""
-
-
-def _content_text(content):
-    if content is None:
-        return ""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        texts = []
-        for part in content:
-            if isinstance(part, str):
-                texts.append(part)
-            elif isinstance(part, dict) and part.get("type", "text") == "text":
-                texts.append(part.get("text", ""))
-        return "".join(texts)
-    raise LLMError(f"unsupported content type: {type(content).__name__}")
