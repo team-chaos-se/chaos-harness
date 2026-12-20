@@ -7,7 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from chaos import tools
-from chaos.tools import ToolContext, ToolError, execute, open_checked, resolve_path, schemas
+from chaos.tools import ToolContext, ToolError, execute, paths, schemas
+from chaos.tools.paths import open_checked, resolve_path
 
 
 class RegistryTest(unittest.TestCase):
@@ -283,12 +284,12 @@ class WorkspaceRootTest(unittest.TestCase):
     def test_workspace_root_defaults_to_cwd(self):
         with tempfile.TemporaryDirectory() as d:
             with patch("os.getcwd", return_value=d):
-                self.assertEqual(tools.workspace_root({}), Path(d).resolve())
+                self.assertEqual(paths.workspace_root({}), Path(d).resolve())
 
     def test_workspace_root_comes_from_config(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(
-                tools.workspace_root({"workspace_root": str(Path(d) / "proj")}),
+                paths.workspace_root({"workspace_root": str(Path(d) / "proj")}),
                 (Path(d) / "proj").resolve(),
             )
 
@@ -296,7 +297,7 @@ class WorkspaceRootTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             home = Path(d) / "home"
             with patch("pathlib.Path.home", return_value=home):
-                warning = tools.root_warning(home, home / ".chaos" / "config.json")
+                warning = paths.root_warning(home, home / ".chaos" / "config.json")
             self.assertIsNotNone(warning)
             self.assertIn(str(home), warning)
             self.assertIn("workspace_root", warning)
@@ -305,21 +306,21 @@ class WorkspaceRootTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             home = Path(d) / "home"
             with patch("pathlib.Path.home", return_value=home):
-                warning = tools.root_warning(Path(d), home / ".chaos" / "config.json")
+                warning = paths.root_warning(Path(d), home / ".chaos" / "config.json")
             self.assertIsNotNone(warning)
 
     def test_root_warning_when_config_dir_is_inside_root(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d) / "proj"
             with patch("pathlib.Path.home", return_value=Path(d) / "home"):
-                warning = tools.root_warning(root, root / ".chaos" / "config.json")
+                warning = paths.root_warning(root, root / ".chaos" / "config.json")
             self.assertIsNotNone(warning)
 
     def test_no_warning_for_a_plain_project_root(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d) / "proj"
             with patch("pathlib.Path.home", return_value=Path(d) / "home"):
-                warning = tools.root_warning(root, Path(d) / "home" / ".chaos" / "config.json")
+                warning = paths.root_warning(root, Path(d) / "home" / ".chaos" / "config.json")
             self.assertIsNone(warning)
 
 

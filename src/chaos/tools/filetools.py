@@ -4,7 +4,8 @@ import os
 import re
 from pathlib import Path
 
-from . import PROTECTED_DIRS, Tool, ToolContext, ToolError, display_path, open_checked, resolve_path
+from . import Tool, ToolContext, ToolError
+from .paths import PROTECTED_DIRS, display_path, open_checked, resolve_path
 
 LIST_EXCLUDED_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv"}
 LIST_MAX_ENTRIES = 500
