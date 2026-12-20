@@ -15,6 +15,7 @@ from . import commands
 from . import config as config_mod
 from . import tools as tools_mod
 from . import ui
+from .tools import paths as paths_mod
 from .agent import respond
 from .session import Session
 
@@ -226,7 +227,7 @@ class ChaosApp(App):
         super().__init__()
         self.session = Session(cfg, ref, config_path)
         self.ui_theme = self.session.theme
-        self.workspace_root = tools_mod.workspace_root(cfg)
+        self.workspace_root = paths_mod.workspace_root(cfg)
         self._log_items = []
         self._spinner_on = False
         self._spinner_frames = cycle("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
@@ -296,7 +297,7 @@ class ChaosApp(App):
         self._update_deadline()
         self.set_interval(0.12, self._tick)
         self.query_one("#input", Input).focus()
-        warning = tools_mod.root_warning(
+        warning = paths_mod.root_warning(
             self.workspace_root, self.config_path or str(config_mod.DEFAULT_CONFIG_PATH)
         )
         if warning:

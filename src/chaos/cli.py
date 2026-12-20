@@ -8,6 +8,7 @@ from . import commands
 from . import config as config_mod
 from . import tools as tools_mod
 from . import ui
+from .tools import paths as paths_mod
 from .agent import respond
 from .session import Session
 
@@ -109,7 +110,7 @@ def main(argv=None):
         console.print(f"[bold red]error: {escape(str(exc))}[/]")
         return 2
     theme = config_mod.theme(cfg)
-    warning = tools_mod.root_warning(tools_mod.workspace_root(cfg), args.config)
+    warning = paths_mod.root_warning(paths_mod.workspace_root(cfg), args.config)
     if warning:
         console.print(f"[bold yellow]warning: {escape(warning)}[/]")
     ref = args.model or cfg.get("default_model")
